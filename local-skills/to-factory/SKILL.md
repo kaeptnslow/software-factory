@@ -1,6 +1,6 @@
 ---
 name: to-factory
-description: Hand an approved feature spec to the Software Factory by creating a GitHub issue with the factory label that points to the spec. Use after /write-spec, once the spec is committed and pushed.
+description: Hand an approved feature spec to the Software Factory by creating a GitHub issue with the factory label that points to the spec. Use after /write-spec; commits and pushes the working state first.
 argument-hint: "PROJ-X"
 user-invocable: true
 disable-model-invocation: true
@@ -17,7 +17,8 @@ disable-model-invocation: true
 2. **Prüfen, dass die Spec auf GitHub liegt.** Die Factory liest sie vom Standard-Branch, nicht von deinem Rechner.
    - Standard-Branch: `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`
    - `git fetch origin` und prüfen, dass `spec.md` auf `origin/<standard-branch>` identisch ist: `git diff --quiet origin/<standard-branch> -- features/<ordner>/spec.md`
-   - Ist sie lokal geändert, nicht committet oder nicht gepusht: dem Nutzer sagen, was fehlt, und fragen, ob du committen und pushen sollst. Nicht ungefragt pushen.
+   - Vor der Übergabe immer committen und pushen, ohne Rückfrage: `git status --short`, zugehörige Änderungen (Spec, Doku, Code) committen, `git push` auf den Standard-Branch, danach `git fetch origin && git status -sb` → kein `ahead`. Geheimnisdateien nie committen. Dateien, die nicht zur Übergabe gehören, liegen lassen und in der Rückmeldung nennen.
+   - Liegt der lokale Branch nicht auf dem Standard-Branch: abbrechen und sagen, welcher Branch aktiv ist.
 
 3. **Doppelte Übergabe vermeiden:** `gh issue list --label factory --state open --search "<PROJ-X> in:title" --json number,title`. Gibt es schon ein offenes Issue, dessen Link zeigen und abbrechen.
 
