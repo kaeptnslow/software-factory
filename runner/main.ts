@@ -79,7 +79,7 @@ export function loadConfig(path = CONFIG_PATH): Config {
   };
 }
 
-async function run(cmd: string[], opts: { input?: string; env?: Record<string, string>; timeoutMs?: number } = {}): Promise<string> {
+async function run(cmd: string[], opts: { input?: string; env?: Record<string, string>; timeoutMs?: number; withStderr?: boolean } = {}): Promise<string> {
   const proc = Bun.spawn(cmd, {
     stdin: opts.input !== undefined ? new Blob([opts.input]) : "ignore",
     stdout: "pipe", stderr: "pipe",
@@ -93,7 +93,7 @@ async function run(cmd: string[], opts: { input?: string; env?: Record<string, s
   ]).finally(() => clearTimeout(timer));
   if (timedOut) throw new Error(`${cmd.slice(0, 3).join(" ")}: Zeitlimit überschritten`);
   if (code !== 0) throw new Error(`${cmd.slice(0, 3).join(" ")}: ${err.trim() || out.trim()}`);
-  return out;
+  return opts.withStderr ? out + err : out;
 }
 const gh = (args: string[], input?: string) => run(["gh", ...args], { input });
 const docker = (args: string[], env?: Record<string, string>, timeoutMs?: number) => run(["docker", ...args], { env, timeoutMs });
@@ -431,6 +431,9 @@ async function finish(cfg: Config, c: Container, reason?: string) {
     turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null,
   });
   const errTail = redact(readJobFile(join(dir, "claude.err"), 1500) ?? "");
+  // Ausgabe des Containers selbst (Klonen, Setup, Start von Claude Code). Ohne sie bleibt ein Abbruch
+  // vor dem Start von Claude Code unerklärt, denn danach wird der Container gelöscht.
+  const containerTail = redact((await run(["docker", "logs", "--tail", "40", c.name], { withStderr: true }).catch(() => "")).trim().slice(-2000));
   // Kurze Zusammenfassung des Laufs dauerhaft festhalten: Grundlage für den Verbesserungs-Lauf
   try {
     const runsDir = join(cfg.dataDir, "runs");
@@ -439,7 +442,7 @@ async function finish(cfg: Config, c: Container, reason?: string) {
       repo: c.repo, issue: c.issue, phase: c.phase, mode: c.mode, exitCode: c.exitCode,
       status: metricStatus, problem, reported: status,
       result: typeof result.result === "string" ? redact(result.result.slice(0, 4000)) : null,
-      turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, errTail,
+      turns: result.num_turns ?? null, costUsd: result.total_cost_usd ?? null, errTail, containerTail,
     }, null, 2));
   } catch (e) { log("runs:error", { error: String(e) }); }
   // Dauerhaft festhalten, auch nach dem Aufräumen: Grundlage für factory-stats
@@ -455,6 +458,7 @@ async function finish(cfg: Config, c: Container, reason?: string) {
   } else {
     let detail = typeof result.result === "string" ? result.result.slice(-1500) : "";
     if (!detail) detail = errTail.slice(-800);
+    if (!detail) detail = containerTail.slice(-800);
     detail = redact(detail).replace(/```/g, "'''").trim();
     const issue = JSON.parse(await gh(["issue", "view", String(c.issue), "-R", c.repo, "--json", "number,title,body,url,labels,comments"]));
     await setStage(c.repo, issue, "failed");

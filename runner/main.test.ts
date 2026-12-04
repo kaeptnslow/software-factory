@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, lstatSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -150,6 +150,7 @@ import { finish } from "./main.ts";
 type Call = { cmd: string[]; stdin: string };
 const calls: Call[] = [];
 let headSha = "abc1234";
+const dockerLogs = { out: "", err: "" };
 (globalThis as any).Bun = {
   spawn(cmd: string[], opts: any) {
     const call: Call = { cmd, stdin: "" };
@@ -158,8 +159,10 @@ let headSha = "abc1234";
     if (cmd[0] === "gh" && cmd[1] === "issue" && cmd[2] === "view") out = JSON.stringify(issue([]));
     if (cmd[0] === "gh" && cmd[1] === "api" && String(cmd[2]).includes("/git/ref/heads/")) out = headSha + "\n";
     if (cmd[0] === "gh" && cmd[1] === "pr" && cmd[2] === "diff") out = "src/app/page.tsx\n";
+    let err = "";
+    if (cmd[0] === "docker" && cmd[1] === "logs") { out = dockerLogs.out; err = dockerLogs.err; }
     return {
-      stdout: new Blob([out]).stream(), stderr: new Blob([""]).stream(), kill() {},
+      stdout: new Blob([out]).stream(), stderr: new Blob([err]).stream(), kill() {},
       exited: (async () => { if (opts.stdin instanceof Blob) call.stdin = await opts.stdin.text(); return 0; })(),
     };
   },
@@ -227,4 +230,21 @@ test("Fehlerkommentar enthält keine Server-Dateien und keine Tokens", async () 
     startedAt: "2026-11-11T10:00:00Z", finishedAt: "2026-11-11T10:05:00Z", exitCode: 1 });
   const posted = calls.map((x) => x.stdin).join("\n");
   assert.ok(!posted.includes("GEHEIM"));
+});
+
+test("Abbruch vor dem Start von Claude Code: Container-Ausgabe landet in Laufdatei und Kommentar", async () => {
+  dockerLogs.out = "[factory] Klone a/b\n";
+  dockerLogs.err = "fatal: unable to access 'https://github.com/a/b/': Operation timed out GH_TOKEN=ghp_GEHEIM\n";
+  try {
+    const r = await finishRun("check", {}, 1);
+    assert.equal(r.metric.status, "failed");
+    assert.ok(r.failedComment.includes("Operation timed out"));
+    assert.ok(!r.failedComment.includes("GEHEIM"));
+    const runsDir = join(r.dir, "..", "..", "runs");
+    const run = JSON.parse(readFileSync(join(runsDir, readdirSync(runsDir)[0]), "utf8"));
+    assert.ok(run.containerTail.includes("[factory] Klone a/b"));
+    assert.ok(run.containerTail.includes("Operation timed out"));
+  } finally {
+    dockerLogs.out = ""; dockerLogs.err = "";
+  }
 });
