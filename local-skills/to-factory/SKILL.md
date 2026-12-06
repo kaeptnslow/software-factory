@@ -39,6 +39,7 @@ disable-model-invocation: true
      _Die Spec ist der Vertrag. Die Factory baut danach und meldet sich hier bei Fragen._
      ```
    - Befehl: `gh issue create --label factory --title "…" --body-file <datei>`
+   - Danach den Issue-Typ setzen (`Feature`, bei einem Bug-Fix `Bug`), falls das Repo Typen hat: `updateIssue(input:{id, issueTypeId})` per `gh api graphql`; die Typ-IDs liefert `repository { issueTypes(first:10) { nodes { id name } } }`.
    - Hat `spec.md` eine Zeile `**Roadmap-Issue:** #<n>`: danach am Roadmap-Issue kommentieren `Factory-Auftrag: #<neues Issue>` (`gh issue comment <n> --body …`) und, falls das Repo eine Regel dafür hat (z. B. `docs/governance/roadmap-und-issues.md`), den Projekt-Status setzen. Das Roadmap-Issue bekommt nie das Label `factory`.
    - `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
 
