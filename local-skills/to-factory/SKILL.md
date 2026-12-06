@@ -28,6 +28,7 @@ disable-model-invocation: true
    - Text:
      ```
      Spec: features/<ordner>/spec.md
+     Roadmap: #<n>   ← nur wenn spec.md eine Zeile `**Roadmap-Issue:** …` hat
 
      <ein Satz, worum es geht, aus den User Stories>
 
@@ -38,6 +39,7 @@ disable-model-invocation: true
      _Die Spec ist der Vertrag. Die Factory baut danach und meldet sich hier bei Fragen._
      ```
    - Befehl: `gh issue create --label factory --title "…" --body-file <datei>`
+   - Hat `spec.md` eine Zeile `**Roadmap-Issue:** #<n>`: danach am Roadmap-Issue kommentieren `Factory-Auftrag: #<neues Issue>` (`gh issue comment <n> --body …`) und, falls das Repo eine Regel dafür hat (z. B. `docs/governance/roadmap-und-issues.md`), den Projekt-Status setzen. Das Roadmap-Issue bekommt nie das Label `factory`.
    - `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
 
 5. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
