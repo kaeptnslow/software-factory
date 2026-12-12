@@ -49,7 +49,7 @@ disable-model-invocation: true
 5. **Vorgänger setzen** (nur wenn Schritt 3 welche ergab), je Vorgänger `<v>`:
    - Interne ID des Vorgängers: `gh api repos/<owner>/<repo>/issues/<v> --jq .id`
    - Beziehung: `gh api -X POST repos/<owner>/<repo>/issues/<neues Issue>/dependencies/blocked_by -F issue_id=<id>`
-   - Prüfen: `gh api repos/<owner>/<repo>/issues/<neues Issue> --jq .issue_dependencies_summary` → `blocked_by` = Zahl der offenen Vorgänger.
+   - Prüfen: `gh api repos/<owner>/<repo>/issues/<neues Issue>/dependencies/blocked_by --jq '.[].number'` → listet jeden Vorgänger. (`issue_dependencies_summary` zieht erst nach einigen Sekunden nach und zeigt direkt nach dem Setzen oft noch 0.)
 
 6. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
    Mit Vorgängern zusätzlich: „Wartet auf #<v>. Der Bau startet von selbst, sobald der PR von #<v> gemergt ist.“
