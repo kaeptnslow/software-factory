@@ -242,6 +242,18 @@ async function fieldList(owner: string, number: number) {
 }
 const toField = (f: any): BoardField => ({ id: f.id, options: Object.fromEntries((f.options ?? []).map((o: any) => [o.name, o.id])) });
 
+/**
+ * Optionen für das Feld "Status". Vorhandene Spalten behalten ihre ID: ohne ID legt GitHub alle Optionen
+ * neu an, und jede Karte auf dem Board verliert ihren Status ("No status").
+ */
+export function statusOptionsInput(existing: { id: string; name: string }[]): string {
+  const ids = new Map(existing.map((o) => [o.name, o.id]));
+  return Object.values(STATUS).map((s) => {
+    const id = ids.get(s.name);
+    return `{${id ? `id: ${JSON.stringify(id)}, ` : ""}name: ${JSON.stringify(s.name)}, color: ${s.color}, description: ${JSON.stringify(s.description)}}`;
+  }).join(", ");
+}
+
 async function initBoard(cfg: Config) {
   if (!cfg.project) return;
   const { owner, number } = cfg.project;
@@ -253,7 +265,7 @@ async function initBoard(cfg: Config) {
     const status = fields.find((f) => f.name === "Status");
     const have = new Set((status?.options ?? []).map((o: any) => o.name));
     if (status && Object.values(STATUS).some((s) => !have.has(s.name))) {
-      const options = Object.values(STATUS).map((s) => `{name: ${JSON.stringify(s.name)}, color: ${s.color}, description: ${JSON.stringify(s.description)}}`).join(", ");
+      const options = statusOptionsInput(status.options ?? []);
       await gh(["api", "graphql", "-f", `query=mutation { updateProjectV2Field(input: {fieldId: "${status.id}", singleSelectOptions: [${options}]}) { clientMutationId } }`]);
       log("board:columns", { columns: Object.values(STATUS).map((s) => s.name) });
     }

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   blockerDecision, buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
-  reworksSinceApproval, setFactoryLogin, writeJobFile, type Config,
+  reworksSinceApproval, setFactoryLogin, statusOptionsInput, writeJobFile, type Config,
 } from "./main.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "sf-test-"));
@@ -272,4 +272,18 @@ test("Vorgänger: verworfener Vorgänger führt zur Rückfrage, auch wenn andere
 
 test("Vorgänger aus einem anderen Repo erscheinen als Link", () => {
   assert.deepEqual(blockerDecision("o/r", [blocker(5, "open", null, "o/web")]), { kind: "wait", open: ["https://github.com/o/web/issues/5"] });
+});
+
+// ---------- Board: Spalten ergänzen ohne Status zu verlieren ----------
+
+test("statusOptionsInput behält die IDs vorhandener Spalten", () => {
+  const out = statusOptionsInput([{ id: "abc123", name: "Fertig" }, { id: "def456", name: "In Arbeit" }]);
+  assert.match(out, /\{id: "abc123", name: "Fertig",/);
+  assert.match(out, /\{id: "def456", name: "In Arbeit",/);
+});
+
+test("statusOptionsInput legt fehlende Spalten ohne ID an", () => {
+  const out = statusOptionsInput([{ id: "abc123", name: "Fertig" }]);
+  assert.match(out, /\{name: "Wartet auf Vorgänger",/);
+  assert.equal((out.match(/id: /g) ?? []).length, 1);
 });
