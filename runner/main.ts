@@ -49,6 +49,7 @@ const STATUS: Record<string, { name: string; color: string; description: string 
   question: { name: "Rückfrage", color: "YELLOW", description: "Die Factory braucht eine Antwort von dir" },
   rejected: { name: "Abgelehnt", color: "RED", description: "So nicht baubar, die Spec muss überarbeitet werden" },
   approved: { name: "Freigegeben", color: "PURPLE", description: "Prüfung bestanden, wartet auf einen freien Platz" },
+  blocked: { name: "Wartet auf Vorgänger", color: "GRAY", description: "Prüfung bestanden, ein Vorgänger (Blocked by) ist noch offen" },
   working: { name: "In Arbeit", color: "ORANGE", description: "Architektur, Umsetzung, Tests" },
   accepting: { name: "Abnahme", color: "BLUE", description: "Ein unabhängiger Agent testet den Pull Request" },
   review: { name: "Review", color: "PINK", description: "PR und Vorschau sind bereit, du bist dran" },
@@ -201,6 +202,27 @@ export function humanCommentsSinceFactory(cfg: Config, issue: Issue): Comment[] 
   let last = -1;
   issue.comments.forEach((c, i) => { if (isFactoryComment(c)) last = i; });
   return issue.comments.slice(last + 1).filter((c) => !c.body.includes(MARK) && isTrusted(cfg, loginOf(c)));
+}
+
+// ---------- Vorgänger (GitHub-Beziehung „Blocked by“) ----------
+
+export type Blocker = { number: number; state: string; state_reason: string | null; repository_url: string; html_url: string };
+export type BlockerDecision = { kind: "free" } | { kind: "wait"; open: string[] } | { kind: "discarded"; closed: string[] };
+
+/**
+ * Darf der Bau starten? Erledigt ist ein Vorgänger nur, wenn er als „completed“ geschlossen ist
+ * (gemergter PR schließt ihn per „Closes #“). Verworfen (z. B. „not planned“) → Rückfrage, nicht bauen.
+ */
+export function blockerDecision(repo: string, blockers: Blocker[]): BlockerDecision {
+  const ref = (b: Blocker) => (b.repository_url.endsWith(`/repos/${repo}`) ? `#${b.number}` : b.html_url);
+  const discarded = blockers.filter((b) => b.state === "closed" && b.state_reason !== "completed").map(ref);
+  if (discarded.length) return { kind: "discarded", closed: discarded };
+  const open = blockers.filter((b) => b.state !== "closed").map(ref);
+  return open.length ? { kind: "wait", open } : { kind: "free" };
+}
+
+async function blockersOf(repo: string, n: number): Promise<Blocker[]> {
+  return JSON.parse(await gh(["api", `repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`]));
 }
 
 async function findPr(repo: string, n: number, state: "open" | "merged" | "all") {
@@ -713,7 +735,7 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     const answered = humanCommentsSinceFactory(cfg, issue).length > 0;
     if (current === "new") phase = "check";
     else if (current === "checking") { phase = "check"; mode = "retry"; lost = true; }          // Prüf-Job verloren
-    else if (current === "approved") phase = "build";
+    else if (current === "approved" || current === "blocked") phase = "build";
     else if (current === "working") {
       phase = "build";
       mode = marker?.status === "rework" ? "rework" : "retry";                                  // Rückgabe aus der Abnahme oder Job verloren
@@ -729,6 +751,35 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
       if (prUrl) { phase = "build"; mode = "change-request"; }
     }
     if (!phase) continue;
+    // Vorgänger: Bau erst, wenn alle „Blocked by“-Issues erledigt sind. Wartet ohne Platz zu belegen.
+    if (current === "approved" || current === "blocked") {
+      let decision: BlockerDecision;
+      try {
+        decision = blockerDecision(repo, await blockersOf(repo, issue.number));
+      } catch (e) {
+        log("blockers:error", { repo, issue: issue.number, error: String(e) });
+        continue; // im Zweifel nicht bauen, nächster Durchlauf versucht es erneut
+      }
+      if (decision.kind === "discarded") {
+        await setStage(repo, issue, "question");
+        await syncBoard(cfg, issue.url, "question");
+        await comment(repo, issue.number, "question:build",
+          `### ❓ Vorgänger verworfen\n\n${decision.closed.join(", ")} wurde ohne Erledigung geschlossen. Darauf baut dieser Auftrag auf.\n\n` +
+          `Bitte antworten: Abhängigkeit entfernen und trotzdem bauen, oder diesen Auftrag schließen.`);
+        log("job:blocked-discarded", { repo, issue: issue.number, closed: decision.closed });
+        continue;
+      }
+      if (decision.kind === "wait") {
+        if (current !== "blocked") {
+          await setStage(repo, issue, "blocked");
+          await syncBoard(cfg, issue.url, "blocked");
+          await comment(repo, issue.number, "blocked",
+            `### ⏳ Wartet auf Vorgänger\n\nDer Bau startet von selbst, sobald ${decision.open.join(", ")} erledigt ist (PR gemergt).`);
+          log("job:blocked", { repo, issue: issue.number, open: decision.open });
+        }
+        continue;
+      }
+    }
     // Ein gemeinsamer Platz-Pool für alle Phasen. Ohne freien Platz bleibt das Issue in seinem Status und kommt beim nächsten Durchlauf dran.
     if (slots.free <= 0) continue;
     if (lost && !(await lostJob(cfg, repo, issue))) continue;

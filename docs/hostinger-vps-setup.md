@@ -204,6 +204,7 @@ Innerhalb einer Minute übernimmt die Factory. Den Fortschritt siehst du auf dem
 | **Rückfrage** | Etwas ist unklar | Im Issue antworten |
 | **Abgelehnt** | So nicht umsetzbar | Spec überarbeiten, pushen, im Issue kommentieren |
 | **Freigegeben** | Wartet auf einen freien Platz | – |
+| **Wartet auf Vorgänger** | Ein Vorgänger (Blocked by) ist offen; startet von selbst, wenn er gemergt ist | Vorgänger-PR mergen |
 | **In Arbeit** | Ein zweiter Agent entwickelt: Architektur, Umsetzung, Tests | – |
 | **Abnahme** | Ein dritter, unabhängiger Agent testet die Szenarien im Browser. Der Entwickler-Agent hat sie nie gesehen. Findet er Fehler, geht es zurück in die Arbeit (höchstens zweimal). Ist es danach immer noch nicht bestanden, landet der PR mit dem deutlichen Hinweis „Abnahme nicht bestanden“ bei dir | – |
 | **Review** | Pull Request mit Belegen und Vorschau ist fertig | Prüfen und mergen |

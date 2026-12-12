@@ -1,7 +1,7 @@
 ---
 name: to-factory
 description: Hand an approved feature spec to the Software Factory by creating a GitHub issue with the factory label that points to the spec. Use after /write-spec; commits and pushes the working state first.
-argument-hint: "PROJ-X"
+argument-hint: "PROJ-X [nach #N …]"
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -20,7 +20,10 @@ disable-model-invocation: true
    - Vor der Übergabe immer committen und pushen, ohne Rückfrage: `git status --short`, zugehörige Änderungen (Spec, Doku, Code) committen, `git push` auf den Standard-Branch, danach `git fetch origin && git status -sb` → kein `ahead`. Geheimnisdateien nie committen. Dateien, die nicht zur Übergabe gehören, liegen lassen und in der Rückmeldung nennen.
    - Liegt der lokale Branch nicht auf dem Standard-Branch: abbrechen und sagen, welcher Branch aktiv ist.
 
-3. **Doppelte Übergabe vermeiden:** `gh issue list --label factory --state open --search "<PROJ-X> in:title" --json number,title`. Gibt es schon ein offenes Issue, dessen Link zeigen und abbrechen.
+3. **Vorgänger bestimmen.** Die Factory startet den Bau erst, wenn alle Vorgänger (GitHub-Beziehung „Blocked by“) als erledigt geschlossen sind; bis dahin steht das Issue auf `factory:blocked` „Wartet auf Vorgänger“. Die Prüfung der Spec läuft sofort.
+   - Vorgänger aus den Argumenten: `nach #179`, mehrere mit Komma (`nach #179, #182`).
+   - Offene Factory-Aufträge lesen: `gh issue list --label factory --state open --json number,title,labels`. Berührt einer davon dasselbe Feature (gleiche `<PROJ-X>` im Titel) oder dieselben Bereiche laut Spec (z. B. `web/`, dieselben Screens): als Vorgänger vorschlagen, mit Begründung in einem Satz. Ohne Bestätigung keinen Vorgänger setzen, den nicht das Argument nennt.
+   - **Doppelte Übergabe:** Gibt es schon ein offenes Issue mit `<PROJ-X>` im Titel und ist es **kein** Vorgänger dieses Auftrags: Link zeigen und abbrechen. Ist es Vorgänger: weiter, der neue Auftrag wartet darauf.
 
 4. **Issue anlegen:**
    - Titel: `<PROJ-X>: <Feature-Name aus der Spec>`
@@ -43,4 +46,10 @@ disable-model-invocation: true
    - Hat `spec.md` eine Zeile `**Roadmap-Issue:** #<n>`: danach am Roadmap-Issue kommentieren `Factory-Auftrag: #<neues Issue>` (`gh issue comment <n> --body …`) und, falls das Repo eine Regel dafür hat (z. B. `docs/governance/roadmap-und-issues.md`), den Projekt-Status setzen. Das Roadmap-Issue bekommt nie das Label `factory`.
    - `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
 
-5. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
+5. **Vorgänger setzen** (nur wenn Schritt 3 welche ergab), je Vorgänger `<v>`:
+   - Interne ID des Vorgängers: `gh api repos/<owner>/<repo>/issues/<v> --jq .id`
+   - Beziehung: `gh api -X POST repos/<owner>/<repo>/issues/<neues Issue>/dependencies/blocked_by -F issue_id=<id>`
+   - Prüfen: `gh api repos/<owner>/<repo>/issues/<neues Issue> --jq .issue_dependencies_summary` → `blocked_by` = Zahl der offenen Vorgänger.
+
+6. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
+   Mit Vorgängern zusätzlich: „Wartet auf #<v>. Der Bau startet von selbst, sobald der PR von #<v> gemergt ist.“

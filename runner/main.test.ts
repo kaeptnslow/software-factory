@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
+  blockerDecision, buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
   reworksSinceApproval, setFactoryLogin, writeJobFile, type Config,
 } from "./main.ts";
 
@@ -247,4 +247,29 @@ test("Abbruch vor dem Start von Claude Code: Container-Ausgabe landet in Laufdat
   } finally {
     dockerLogs.out = ""; dockerLogs.err = "";
   }
+});
+
+// ---------- Vorgänger („Blocked by“) ----------
+const blocker = (number: number, state: string, state_reason: string | null = null, repo = "o/r") =>
+  ({ number, state, state_reason, repository_url: `https://api.github.com/repos/${repo}`, html_url: `https://github.com/${repo}/issues/${number}` });
+
+test("Vorgänger: ohne Vorgänger darf gebaut werden", () => {
+  assert.deepEqual(blockerDecision("o/r", []), { kind: "free" });
+});
+
+test("Vorgänger: offener Vorgänger hält den Bau an", () => {
+  assert.deepEqual(blockerDecision("o/r", [blocker(179, "open"), blocker(170, "closed", "completed")]), { kind: "wait", open: ["#179"] });
+});
+
+test("Vorgänger: erledigte Vorgänger geben den Bau frei", () => {
+  assert.deepEqual(blockerDecision("o/r", [blocker(179, "closed", "completed")]), { kind: "free" });
+});
+
+test("Vorgänger: verworfener Vorgänger führt zur Rückfrage, auch wenn andere offen sind", () => {
+  assert.deepEqual(blockerDecision("o/r", [blocker(179, "closed", "not_planned"), blocker(180, "open")]), { kind: "discarded", closed: ["#179"] });
+  assert.deepEqual(blockerDecision("o/r", [blocker(181, "closed", "duplicate")]), { kind: "discarded", closed: ["#181"] });
+});
+
+test("Vorgänger aus einem anderen Repo erscheinen als Link", () => {
+  assert.deepEqual(blockerDecision("o/r", [blocker(5, "open", null, "o/web")]), { kind: "wait", open: ["https://github.com/o/web/issues/5"] });
 });
