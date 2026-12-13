@@ -1,5 +1,28 @@
 # Software Factory
 
+> ℹ️ **Fork von [AlexPEClub/software-factory](https://github.com/AlexPEClub/software-factory)** für Kai Wolfram (`kaeptnslow`). Alle Befehle unten zeigen auf diesen Fork.
+>
+> **Was der Fork anders macht:**
+>
+> | Bereich | Änderung | Commit |
+> |---|---|---|
+> | Runner | Vorgänger (GitHub-Beziehung „Blocked by“): gebaut wird erst, wenn alle Vorgänger erledigt sind; neuer Status „Wartet auf Vorgänger“; verworfener Vorgänger → Rückfrage | `aa9433d` |
+> | Runner | Fehlende Board-Spalten werden ergänzt, vorhandene behalten ihre ID (vorher standen danach alle Karten auf „No status“) | `7b3a42a` |
+> | Runner | Bricht ein Job vor dem Start von Claude Code ab, landen die letzten 40 Zeilen der Container-Ausgabe in der Laufdatei und im Fehlerkommentar | `3d52ae5` |
+> | `/to-factory` | Vor der Übergabe immer committen und pushen, ohne Rückfrage | `598bc8b` |
+> | `/to-factory` | Verweis auf das Roadmap-Issue aus `spec.md` ins Factory-Issue übernehmen | `a7943ca` |
+> | `/to-factory` | Issue-Typ am Factory-Issue setzen | `56a6001` |
+> | `/to-factory` | Option „nach #N“: Vorgänger vorschlagen und Beziehung per API setzen; Prüfung über die Liste | `aa9433d`, `18d9e56` |
+>
+> **Lokale Skills:** Nur `to-factory` wird verknüpft. `/init` und `/write-spec` kommen aus dem Kit des jeweiligen Projekts; persönliche Skills hätten sie überdeckt.
+>
+> **Änderungen aus dem Original übernehmen** (auf dem Mac, danach auf dem Server `factory-rollout`):
+> ```bash
+> git -C ~/software-factory fetch upstream
+> git -C ~/software-factory merge upstream/main
+> git -C ~/software-factory push origin main
+> ```
+
 Eine Software Factory mit Claude Code, die rund um die Uhr auf deinem eigenen Server läuft.
 
 > 🖥️ **Server:** Die Factory läuft auf einem Linux-VPS. Getestet ist sie auf dem **Hostinger KVM 2** (2 CPU-Kerne, 8 GB RAM) mit der Vorlage „Ubuntu 24.04 mit Claude Code“.
@@ -48,7 +71,7 @@ Eigener Docker-Container pro Issue
 - **Playbook** (`playbooks/factory.md`): die festen Regeln für jeden Lauf. Stages melden, bei Unklarheit fragen statt raten, Pflicht-Checks, nie selbst mergen.
 - **Workflow** (`workflows/starter-kit/`): wie entwickelt wird. Standard ist der Workflow aus dem [AI Coding Starter Kit](https://github.com/AlexPEClub/ai-coding-starter-kit): `architecture → build → qa` auf Basis deiner Spec, mit getrennten Dateien pro Feature (`spec.md`, `design.md`, `qa-report.md`). Austauschbar, siehe [workflow.md](workflows/starter-kit/workflow.md).
 - **Stack-Packs** (`workflows/starter-kit/stacks/`): Regeln für einen bestimmten Stack (z. B. `nextjs`, `supabase`). Welche gelten, steht in `docs/stack.md` des Projekts. Die Factory ist stack-unabhängig.
-- **Lokale Skills** (`local-skills/`): `init` (Projekt aufsetzen inkl. Stack), `write-spec` (Spec im Interview erarbeiten), `to-factory` (an die Factory übergeben). Einmal pro Rechner installieren: `./scripts/install-local-skills.sh`.
+- **Lokale Skills** (`local-skills/`): `init` (Projekt aufsetzen inkl. Stack), `write-spec` (Spec im Interview erarbeiten), `to-factory` (an die Factory übergeben). In diesem Fork nur `to-factory` verknüpfen (siehe Schnellstart, Schritt 4).
 - **Projekt-Vorlage**: [factory-template](https://github.com/AlexPEClub/factory-template), stack-unabhängig. Neues Projekt: `./scripts/new-project.sh mein-projekt`.
 
 ## Voraussetzungen
@@ -60,7 +83,7 @@ Eigener Docker-Container pro Issue
 ## Schnellstart
 
 ```bash
-git clone https://github.com/AlexPEClub/software-factory.git /opt/software-factory
+git clone https://github.com/kaeptnslow/software-factory.git /opt/software-factory
 cd /opt/software-factory
 ./setup.sh
 ```
@@ -69,10 +92,17 @@ Danach:
 1. **Claude-Login:** auf deinem Rechner `claude setup-token` ausführen und den Token als `CLAUDE_CODE_OAUTH_TOKEN=...` in `/etc/software-factory/secrets.env` eintragen
 2. **GitHub-Login** auf dem Server: `gh auth login -s project`
 3. **Factory starten:** `systemctl restart software-factory`
-4. **Auf deinem Rechner:** `./scripts/install-local-skills.sh`, dann `FACTORY_SERVER=root@DEINE-IP ./scripts/new-project.sh mein-projekt`. Legt das Repo aus der Vorlage an und bindet es samt Labels und Kanban-Board an die Factory an. Ein bestehendes Repo bindest du stattdessen auf dem Server mit `./scripts/add-repo.sh dein-name/dein-repo` an.
+4. **Auf deinem Rechner:** Fork klonen und nur den Skill `to-factory` verknüpfen:
+   ```bash
+   git clone https://github.com/kaeptnslow/software-factory.git ~/software-factory
+   git -C ~/software-factory remote add upstream https://github.com/AlexPEClub/software-factory.git
+   mkdir -p ~/.claude/skills
+   ln -sfn ~/software-factory/local-skills/to-factory ~/.claude/skills/to-factory
+   ```
+   Neues Projekt: `FACTORY_SERVER=root@DEINE-IP ./scripts/new-project.sh mein-projekt`. Legt das Repo aus der Vorlage an und bindet es samt Labels und Kanban-Board an die Factory an. Ein bestehendes Repo bindest du stattdessen auf dem Server mit `./scripts/add-repo.sh dein-name/dein-repo` an.
 5. Im Projekt: Briefing in `docs/briefing.md` → `/init` → pro Feature `/write-spec` → `/to-factory`
 
-Die ausführliche Schritt-für-Schritt-Anleitung (inkl. Server bei Hostinger): [docs/hostinger-vps-setup.md](docs/hostinger-vps-setup.md).
+Die ausführliche Schritt-für-Schritt-Anleitung (inkl. Server bei Hostinger): [docs/hostinger-vps-setup.md](docs/hostinger-vps-setup.md). Dort in Schritt 3 und 7 statt `AlexPEClub/software-factory` diesen Fork klonen und in Schritt 7 nur `to-factory` verknüpfen wie oben.
 
 ## Messen und verbessern
 
