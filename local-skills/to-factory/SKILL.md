@@ -25,7 +25,15 @@ disable-model-invocation: true
    - Offene Factory-Aufträge lesen: `gh issue list --label factory --state open --json number,title,labels`. Berührt einer davon dasselbe Feature (gleiche `<PROJ-X>` im Titel) oder dieselben Bereiche laut Spec (z. B. `web/`, dieselben Screens): als Vorgänger vorschlagen, mit Begründung in einem Satz. Ohne Bestätigung keinen Vorgänger setzen, den nicht das Argument nennt.
    - **Doppelte Übergabe:** Gibt es schon ein offenes Issue mit `<PROJ-X>` im Titel und ist es **kein** Vorgänger dieses Auftrags: Link zeigen und abbrechen. Ist es Vorgänger: weiter, der neue Auftrag wartet darauf.
 
-4. **Issue anlegen:**
+4. **Spur prüfen** (nur wenn das Repo eine Web-Spur hat: Datei `.github/workflows/web-auto-merge.yml` auf dem Standard-Branch). Der Meilenstein entscheidet, ob der PR von selbst mergt (`web-vX.Y`) oder der Betreiber mergt (`vX.Y`). Meilensteine setzt nur der Betreiber.
+   - Mit Zeile `**Roadmap-Issue:** #<n>` in `spec.md`: `gh issue view <n> --json milestone --jq '.milestone.title // ""'`
+     - leer → abbrechen: „Roadmap-Issue #<n> hat keinen Meilenstein. Er bestimmt die Spur. Setzen: `gh issue edit <n> --milestone "vX.Y"` (App) oder `"web-vX.Y"` (Web), dann erneut `/to-factory <PROJ-X>`."
+     - passt nicht auf `^web-v[0-9]+\.[0-9]+$` und nicht auf `^v[0-9]+\.[0-9]+$` → abbrechen, den Titel nennen und dieselbe Anleitung geben.
+     - Web-Meilenstein, aber Titel der Spec bzw. des Roadmap-Issues ohne „Web“, oder App-Meilenstein mit „Web:“ im Titel → nicht abbrechen, in der Rückmeldung als Hinweis nennen.
+   - Ohne Roadmap-Issue: den Betreiber fragen, welcher Meilenstein (`vX.Y` oder `web-vX.Y`) an das neue Factory-Issue kommt; nach Schritt 5 (Issue anlegen) setzen mit `gh issue edit <neues Issue> --milestone "<titel>"`. Ohne Antwort nicht übergeben.
+   - Spur merken für die Rückmeldung: `web-v…` → „Spur: Web (mergt nach grünen Tests von selbst und geht live)“; `v…` → „Spur: App (Betreiber mergt)“.
+
+5. **Issue anlegen:**
    - Titel: `<PROJ-X>: <Feature-Name aus der Spec>`
    - Label: `factory`
    - Text:
@@ -46,10 +54,11 @@ disable-model-invocation: true
    - Hat `spec.md` eine Zeile `**Roadmap-Issue:** #<n>`: danach am Roadmap-Issue kommentieren `Factory-Auftrag: #<neues Issue>` (`gh issue comment <n> --body …`) und, falls das Repo eine Regel dafür hat (z. B. `docs/governance/roadmap-und-issues.md`), den Projekt-Status setzen. Das Roadmap-Issue bekommt nie das Label `factory`.
    - `features/INDEX.md` hier **nicht** ändern. Den Status pflegt ab jetzt die Factory in ihrem Branch.
 
-5. **Vorgänger setzen** (nur wenn Schritt 3 welche ergab), je Vorgänger `<v>`:
+6. **Vorgänger setzen** (nur wenn Schritt 3 welche ergab), je Vorgänger `<v>`:
    - Interne ID des Vorgängers: `gh api repos/<owner>/<repo>/issues/<v> --jq .id`
    - Beziehung: `gh api -X POST repos/<owner>/<repo>/issues/<neues Issue>/dependencies/blocked_by -F issue_id=<id>`
    - Prüfen: `gh api repos/<owner>/<repo>/issues/<neues Issue>/dependencies/blocked_by --jq '.[].number'` → listet jeden Vorgänger. (`issue_dependencies_summary` zieht erst nach einigen Sekunden nach und zeigt direkt nach dem Setzen oft noch 0.)
 
-6. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
+7. **Rückmeldung an den Nutzer:** Issue-Link und der Hinweis, dass die Factory es innerhalb einer Minute übernimmt. Fortschritt über die Labels am Issue bzw. das Board.
+   Mit Web-Spur (Schritt 4) zusätzlich die Zeile mit Meilenstein und Spur, z. B. „Meilenstein `web-v0.4` → Spur: Web (mergt nach grünen Tests von selbst und geht live)“, und Hinweise aus Schritt 4.
    Mit Vorgängern zusätzlich: „Wartet auf #<v>. Der Bau startet von selbst, sobald der PR von #<v> gemergt ist.“
