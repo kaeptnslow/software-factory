@@ -159,10 +159,26 @@ function setState(cfg: Config, repo: string, n: number, s: IssueState) {
 const stageOf = (issue: { labels: { name: string }[] }) =>
   issue.labels.map((l) => l.name).find((n) => n.startsWith("factory:"))?.slice("factory:".length);
 
+// Label-Farben (die Farbnamen in STATUS gelten für die Board-Spalten)
+const LABEL_COLOR: Record<string, string> = {
+  GRAY: "BFBFBF", BLUE: "0075CA", YELLOW: "FBCA04", RED: "D73A4A", PURPLE: "8250DF", ORANGE: "F9A03F", PINK: "F778BA", GREEN: "0E8A16",
+};
+
 async function setStage(repo: string, issue: Issue, stage: string) {
-  const args = ["issue", "edit", String(issue.number), "-R", repo, "--add-label", `factory:${stage}`];
-  for (const l of issue.labels) if (l.name.startsWith("factory:") && l.name !== `factory:${stage}`) args.push("--remove-label", l.name);
-  await gh(args);
+  const label = `factory:${stage}`;
+  const args = ["issue", "edit", String(issue.number), "-R", repo, "--add-label", label];
+  for (const l of issue.labels) if (l.name.startsWith("factory:") && l.name !== label) args.push("--remove-label", l.name);
+  try {
+    await gh(args);
+  } catch (e) {
+    // Neuer Status, Label fehlt im Repo: anlegen und einmal wiederholen. Sonst bleibt das Issue
+    // im alten Status und wird bei jedem Abruf erneut geprüft (factory:blocked, 2026-12-13).
+    if (!String(e).includes(`'${label}' not found`)) throw e;
+    const s = STATUS[stage];
+    await gh(["label", "create", label, "-R", repo, "--color", LABEL_COLOR[s?.color ?? ""] ?? "BFBFBF", "--description", s?.description ?? ""]);
+    log("label:created", { repo, label });
+    await gh(args);
+  }
   issue.labels = issue.labels.filter((l) => !l.name.startsWith("factory:")).concat({ name: `factory:${stage}` });
 }
 
