@@ -133,7 +133,7 @@ Soll:
 
 **4.5 Web-Vorschau einschalten und Factory starten (VM)**
 
-Zugleich: 2 Aufträge parallel mit je 5 GB (2 × 5 + 1,5 Vorschau = 11,5 von 14 GB). Auf dem VPS war es 1 × 6 GB. Abfrage neuer Issues alle 3 Minuten (`pollSeconds` 180, auf dem VPS 300), gesetzt am 2026-12-13.
+Zugleich: 2 Aufträge parallel mit je 5 GB (2 × 5 + 1,5 Vorschau = 11,5 von 14 GB). Auf dem VPS war es 1 × 6 GB. Abfrage neuer Issues alle 3 Minuten (`pollSeconds` 180, auf dem VPS 300), gesetzt am 2026-12-13. Seit 2026-12-14 wieder 1 Auftrag (`maxParallel` 1): mehr Platz für GitHub-Runner und Mac-Runner, Vergleich der Laufzeiten. Umstellen: `jq ".maxParallel = 1"` statt der Zeile unten, dann `systemctl restart software-factory`.
 
 Die Vorschau läuft ohne HTTPS unter `http://idefix.netz.kaeptnslow.de:4001`. Erreichbar ist sie nur für Geräte im eigenen Netz (Laptop, iPhone), der Weg dorthin ist verschlüsselt. Login: Nutzer `factory` und das Passwort aus diesem Schritt. Was gestartet wird, steht im Projekt unter `.factory/setup.json` → `preview`; Bordcrew startet dort die Web-Demo.
 
