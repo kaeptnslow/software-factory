@@ -67,6 +67,7 @@ Danach beendest du die Arbeit.
 3. **Tests:** `factory-report verifying "..."`
    - Skill `qa` → `qa-report.md` im Feature-Ordner (beim Bug: Ergebnis in den PR).
    - Bei sichtbaren Änderungen: Dev-Server starten (`.factory/setup.json` → `dev`), Screenshots mit `factory-screenshot`.
+   - Vor dem Pushen den Standard-Branch hereinholen: `git fetch origin && git merge origin/"$FACTORY_DEFAULT_BRANCH"`. Konflikte so lösen, dass die Änderungen beider Seiten erhalten bleiben (Tabellen wie `features/INDEX.md`: Zeilen des Standard-Branch übernehmen, beim eigenen Feature nur die eigene Statuszelle behalten). Sonst hat der PR einen Konflikt, und GitHub startet keinen Prüflauf.
    - Committen, pushen, dann `factory-verify`. Schlägt etwas fehl: zurück zur Umsetzung (maximal drei Runden). Bleibt es rot: `factory-report failed "<was nicht grün wird und warum>"`.
 4. **Pull Request** gegen den Standard-Branch: `gh pr create --base "$FACTORY_DEFAULT_BRANCH" --head <branch> --title "<Typ>(<PROJ-ID oder #nummer>): <Titel>" --body-file <datei>`
    Der PR-Text enthält in dieser Reihenfolge:

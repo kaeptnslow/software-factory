@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  blockerDecision, buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
+  blockerDecision, buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, needsUpdate, readJobFile, redact,
   reworksSinceApproval, setFactoryLogin, statusOptionsInput, writeJobFile, type Config,
 } from "./main.ts";
 
@@ -286,4 +286,38 @@ test("statusOptionsInput legt fehlende Spalten ohne ID an", () => {
   const out = statusOptionsInput([{ id: "abc123", name: "Fertig" }]);
   assert.match(out, /\{name: "Wartet auf Vorgänger",/);
   assert.equal((out.match(/id: /g) ?? []).length, 1);
+});
+
+// ---------- Konflikt mit dem Standard-Branch ----------
+
+test("needsUpdate: PR mit Konflikt wird einmal je Commit aktualisiert", () => {
+  setFactoryLogin("alex");
+  const pr = { mergeable: "CONFLICTING", headRefOid: "abc123" };
+  assert.equal(needsUpdate(issue([]) as any, pr), true);
+  // schon versucht für denselben Commit → nicht erneut
+  const tried = issue([c("alex", "<!-- software-factory:update:build -->\nCommit `abc123`")]);
+  assert.equal(needsUpdate(tried as any, pr), false);
+  // neuer Commit, wieder Konflikt → erneut
+  assert.equal(needsUpdate(tried as any, { mergeable: "CONFLICTING", headRefOid: "def456" }), true);
+});
+
+test("needsUpdate: ohne Konflikt, unbekannt oder ohne PR nichts tun", () => {
+  setFactoryLogin("alex");
+  assert.equal(needsUpdate(issue([]) as any, { mergeable: "MERGEABLE", headRefOid: "abc" }), false);
+  assert.equal(needsUpdate(issue([]) as any, { mergeable: "UNKNOWN", headRefOid: "abc" }), false);
+  assert.equal(needsUpdate(issue([]) as any, undefined), false);
+});
+
+test("needsUpdate: Marker von fremdem Login zählt nicht als Versuch", () => {
+  setFactoryLogin("alex");
+  const fake = issue([c("mallory", "<!-- software-factory:update:build -->\nCommit `abc123`")]);
+  assert.equal(needsUpdate(fake as any, { mergeable: "CONFLICTING", headRefOid: "abc123" }), true);
+});
+
+test("buildPrompt: Modus update nennt Konflikt und verbietet neuen PR", () => {
+  setFactoryLogin("alex");
+  const p = buildPrompt(cfg(), "o/r", issue([]) as any, "build", "update", "https://x/pull/9");
+  assert.match(p, /Konflikt mit dem Standard-Branch/);
+  assert.match(p, /keinen neuen PR/);
+  assert.match(p, /pull\/9/);
 });

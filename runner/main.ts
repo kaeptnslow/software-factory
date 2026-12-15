@@ -38,7 +38,7 @@ type Comment = { author: { login: string } | null; body: string; createdAt: stri
 type Issue = { number: number; title: string; body: string; url: string; labels: { name: string }[]; comments: Comment[] };
 type Container = { name: string; repo: string; issue: number; phase: Phase; mode: string; running: boolean; startedAt: string; finishedAt: string; exitCode: number };
 type Phase = "check" | "build" | "accept";
-type Mode = "new" | "answer" | "change-request" | "retry" | "rework";
+type Mode = "new" | "answer" | "change-request" | "retry" | "rework" | "update";
 
 const CONFIG_PATH = process.env.FACTORY_CONFIG ?? "/etc/software-factory/config.json";
 const MARK = "<!-- software-factory:";
@@ -241,6 +241,22 @@ async function blockersOf(repo: string, n: number): Promise<Blocker[]> {
   return JSON.parse(await gh(["api", `repos/${repo}/issues/${n}/dependencies/blocked_by?per_page=100`]));
 }
 
+/** Offener PR mit Merge-Zustand (MERGEABLE, CONFLICTING oder UNKNOWN, solange GitHub noch rechnet). */
+async function openPrWithState(repo: string, n: number) {
+  const prs = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", `factory/${n}`, "--state", "open", "--json", "number,url,mergeable,headRefOid"]));
+  return prs[0] as { number: number; url: string; mergeable: string; headRefOid: string } | undefined;
+}
+
+/**
+ * Muss ein PR im Review auf den Stand des Standard-Branch gebracht werden?
+ * Nur bei echtem Konflikt und nur einmal je Stand des PR: Bleibt der Konflikt nach dem Versuch auf demselben
+ * Commit bestehen, startet die Factory nicht endlos neu (der Kommentar mit dem Commit ist der Nachweis).
+ */
+export function needsUpdate(issue: Issue, pr: { mergeable: string; headRefOid: string } | undefined): boolean {
+  if (!pr || pr.mergeable !== "CONFLICTING" || !pr.headRefOid) return false;
+  return !issue.comments.some((c) => isFactoryComment(c) && c.body.includes(`${MARK}update:`) && c.body.includes(pr.headRefOid));
+}
+
 async function findPr(repo: string, n: number, state: "open" | "merged" | "all") {
   const prs = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", `factory/${n}`, "--state", state, "--json", "number,url,state"]));
   return prs[0] as { number: number; url: string; state: string } | undefined;
@@ -354,6 +370,7 @@ export function buildPrompt(cfg: Config, repo: string, issue: Issue, phase: Phas
     "change-request": `Änderungswunsch zum offenen PR ${prUrl ?? ""} (siehe letzte Kommentare). Arbeite auf demselben Branch weiter, keinen neuen PR öffnen.`,
     retry: "Erneuter Versuch nach einem Fehler (siehe letzte Kommentare für Hinweise)",
     rework: `Rückgabe aus der Abnahme: Behebe die Befunde aus dem letzten Kommentar „Abnahme nicht bestanden" am offenen PR ${prUrl ?? ""}.`,
+    update: `Konflikt mit dem Standard-Branch: Der offene PR ${prUrl ?? ""} lässt sich nicht mehr mergen. Hole den Standard-Branch in deinen Branch (\`git fetch origin\` und \`git merge origin/$FACTORY_DEFAULT_BRANCH\`), löse die Konflikte so, dass die Änderungen beider Seiten erhalten bleiben, und baue nichts Neues. Danach Checks, pushen, keinen neuen PR öffnen.`,
   };
   // Kommentare von nicht berechtigten Personen bekommt der Agent nicht zu sehen
   const comments = issue.comments.map((c) => {
@@ -365,7 +382,7 @@ export function buildPrompt(cfg: Config, repo: string, issue: Issue, phase: Phas
   const start = phase === "check"
     ? `Phase **Prüfung**: Prüfe nur, entwickle nichts. Beginne mit \`factory-report checking "..."\` und ende mit approved (vorher Testszenarien nach /scenarios/scenarios.md), question oder rejected.`
     : phase === "build"
-      ? `Phase **Bau**: Die Prüfung ist bestanden (siehe Verlauf). Beginne mit \`factory-report architecture "..."\` (bei Änderungswunsch oder Rückgabe aus der Abnahme direkt mit implementing). Ende mit built.`
+      ? `Phase **Bau**: Die Prüfung ist bestanden (siehe Verlauf). Beginne mit \`factory-report architecture "..."\` (bei Änderungswunsch, Rückgabe aus der Abnahme oder Konflikt mit dem Standard-Branch direkt mit implementing). Ende mit built.`
       : `Phase **Abnahme**: Du bist der unabhängige Prüfer für den PR ${prUrl ?? ""}. Ende mit accepted, rework oder (nur in der letzten Runde) unresolved.`;
   return [
     `# Auftrag`,
@@ -777,6 +794,16 @@ async function tickRepo(cfg: Config, repo: string, containers: Container[], slot
     else if (answered && current === "review") {
       prUrl = (await findPr(repo, issue.number, "open"))?.url;
       if (prUrl) { phase = "build"; mode = "change-request"; }
+    }
+    else if (current === "review") {
+      // Standard-Branch ist weitergelaufen und der PR hat jetzt einen Konflikt: ohne Konflikt läuft auf GitHub kein Prüflauf
+      const pr = await openPrWithState(repo, issue.number).catch(() => undefined);
+      if (pr && needsUpdate(issue, pr) && slots.free > 0) {
+        await comment(repo, issue.number, "update:build",
+          `### 🔄 Konflikt mit dem Standard-Branch\n\nDer Pull Request ${pr.url} lässt sich nicht mehr mergen. Die Factory bringt ihn auf den aktuellen Stand (Commit \`${pr.headRefOid}\`) und lässt ihn danach erneut abnehmen.`);
+        log("job:update", { repo, issue: issue.number, pr: pr.number, head: pr.headRefOid });
+        phase = "build"; mode = "update"; prUrl = pr.url;
+      }
     }
     if (!phase) continue;
     // Vorgänger: Bau erst, wenn alle „Blocked by“-Issues erledigt sind. Wartet ohne Platz zu belegen.
